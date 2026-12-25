@@ -1,0 +1,92 @@
+package com.hinglishflow.android.data
+
+enum class ToneMode(val key: String, val label: String, val shortHint: String) {
+    CASUAL("casual", "Casual", "Natural & friendly chat"),
+    POLITE("polite", "Polite", "Warm & respectful"),
+    PROFESSIONAL("professional", "Professional", "Clear & workplace-ready");
+
+    companion object {
+        fun fromKey(value: String?, default: ToneMode = CASUAL): ToneMode {
+            val normalized = value?.trim()?.lowercase() ?: return default
+            return entries.firstOrNull { it.key == normalized } ?: default
+        }
+    }
+}
+
+enum class ThemeMode(val key: String, val label: String) {
+    SYSTEM("system", "System"),
+    DARK("dark", "Dark"),
+    LIGHT("light", "Light");
+
+    companion object {
+        fun fromKey(value: String?, default: ThemeMode = SYSTEM): ThemeMode {
+            val normalized = value?.trim()?.lowercase() ?: return default
+            return entries.firstOrNull { it.key == normalized } ?: default
+        }
+    }
+}
+
+data class AppConfig(
+    val geminiApiKey: String = "",
+    val groqApiKey: String = "",
+    val geminiModel: String = DEFAULT_GEMINI_MODEL,
+    val groqModel: String = DEFAULT_GROQ_MODEL,
+    val defaultTone: ToneMode = ToneMode.CASUAL,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val geminiCooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
+    val apiTimeoutSeconds: Int = DEFAULT_API_TIMEOUT_SECONDS,
+    val maxInputLength: Int = DEFAULT_MAX_INPUT_LENGTH,
+    val autoCopyResult: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val floatingBubbleEnabled: Boolean = false
+) {
+    val hasAnyApiKey: Boolean
+        get() = geminiApiKey.isNotBlank() || groqApiKey.isNotBlank()
+
+    fun normalized(): AppConfig {
+        val rawGem = geminiModel.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
+        val migratedGem = DEPRECATED_GEMINI_MODELS[rawGem] ?: rawGem
+
+        val rawGroq = groqModel.trim().ifEmpty { DEFAULT_GROQ_MODEL }
+        val migratedGroq = DEPRECATED_GROQ_MODELS[rawGroq] ?: rawGroq
+
+        return copy(
+            geminiApiKey = geminiApiKey.trim(),
+            groqApiKey = groqApiKey.trim(),
+            geminiModel = migratedGem,
+            groqModel = migratedGroq,
+            geminiCooldownSeconds = geminiCooldownSeconds.coerceIn(5, 86400),
+            apiTimeoutSeconds = apiTimeoutSeconds.coerceIn(10, 60),
+            maxInputLength = maxInputLength.coerceIn(50, 100000)
+        )
+    }
+
+    companion object {
+        const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+        const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+        const val DEFAULT_COOLDOWN_SECONDS = 600
+        const val DEFAULT_API_TIMEOUT_SECONDS = 10
+        const val DEFAULT_MAX_INPUT_LENGTH = 12000
+
+        val GEMINI_MODEL_PRESETS = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.8-flash"
+        )
+
+        val GROQ_MODEL_PRESETS = listOf(
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "qwen/qwen3.8-27b"
+        )
+
+        val DEPRECATED_GEMINI_MODELS = mapOf(
+            "gemini-2.5-flash-lite" to DEFAULT_GEMINI_MODEL
+        )
+
+        val DEPRECATED_GROQ_MODELS = mapOf(
+            "llama-3.3-70b-versatile" to DEFAULT_GROQ_MODEL,
+            "llama-3.1-8b-instant" to "openai/gpt-oss-20b"
+        )
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hinglish Flow</string>
+    <string name="process_text_label">Translate (HF)</string>
+    <string name="qs_tile_label">Hinglish Flow</string>
+    <string name="accessibility_service_label">Hinglish Flow Quick Translate</string>
+    <string name="accessibility_service_description">Used only when you explicitly tap the Hinglish Flow floating pill to read the focused message box (never passwords) and replace Hinglish text with English. Never logs typing or reads screens in the background.</string>
+</resources>
