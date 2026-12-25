@@ -65,6 +65,7 @@ fun SettingsScreen(
     currentConfig: AppConfig,
     uiState: TranslateUiState,
     onSave: (AppConfig) -> Unit,
+    onThemeSelected: (ThemeMode) -> Unit,
     onTestConnection: (AppConfig) -> Unit,
     onRefreshModels: (AppConfig) -> Unit
 ) {
@@ -84,6 +85,10 @@ fun SettingsScreen(
     var gemDropdownExpanded by remember { mutableStateOf(false) }
     var groqDropdownExpanded by remember { mutableStateOf(false) }
     var keysHydrated by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentConfig.themeMode) {
+        themeMode = currentConfig.themeMode
+    }
 
     LaunchedEffect(currentConfig.geminiApiKey, currentConfig.groqApiKey) {
         if (!keysHydrated && (currentConfig.geminiApiKey.isNotEmpty() || currentConfig.groqApiKey.isNotEmpty())) {
@@ -310,7 +315,10 @@ fun SettingsScreen(
                 ThemeMode.entries.forEachIndexed { idx, mode ->
                     SegmentedButton(
                         selected = themeMode == mode,
-                        onClick = { themeMode = mode },
+                        onClick = {
+                            themeMode = mode
+                            onThemeSelected(mode)
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index = idx, count = ThemeMode.entries.size)
                     ) {
                         Text(mode.label)

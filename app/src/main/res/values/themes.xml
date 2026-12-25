@@ -3,6 +3,7 @@
     <style name="Theme.HinglishFlow" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
     <style name="Theme.HinglishFlow.Overlay" parent="android:Theme.Material.NoActionBar">
@@ -13,5 +14,6 @@
         <item name="android:backgroundDimAmount">0.45</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

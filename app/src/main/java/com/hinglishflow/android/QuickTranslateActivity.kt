@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.engine.TranslationResult
+import com.hinglishflow.android.service.HinglishAccessibilityService
 import com.hinglishflow.android.ui.components.ProviderBadge
 import com.hinglishflow.android.ui.components.ToneSelector
 import com.hinglishflow.android.ui.theme.HinglishFlowTheme
@@ -97,6 +99,10 @@ class QuickTranslateActivity : ComponentActivity() {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Hinglish Flow Translation", translated))
                     },
+                    onOpenAccessibility = {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        finish()
+                    },
                     onDismiss = { finish() }
                 )
             }
@@ -117,9 +123,11 @@ private fun QuickTranslateSheet(
     canReplace: Boolean,
     onReplace: (String) -> Unit,
     onCopy: (String) -> Unit,
+    onOpenAccessibility: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val accessibilityOn = HinglishAccessibilityService.isConnected.collectAsState().value
     var selectedTone by remember { mutableStateOf(initialTone) }
     var isLoading by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TranslationResult?>(null) }
@@ -128,7 +136,11 @@ private fun QuickTranslateSheet(
 
     fun runTranslate(tone: ToneMode) {
         if (sourceText.isBlank()) {
-            errorMsg = "No text found to translate. Select or copy Hinglish text first."
+            errorMsg = if (!accessibilityOn) {
+                "In-Place Replace (Accessibility) is OFF and clipboard is empty. Enable Accessibility so the HF pill can read chat boxes directly."
+            } else {
+                "No text found to translate. Select or copy Hinglish text first."
+            }
             return
         }
         isLoading = true
@@ -281,6 +293,14 @@ private fun QuickTranslateSheet(
                             Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Replace")
+                        }
+                    } else if (sourceText.isBlank() && !accessibilityOn) {
+                        Button(
+                            onClick = onOpenAccessibility,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Enable")
                         }
                     } else {
                         Button(

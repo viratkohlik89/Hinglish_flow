@@ -76,6 +76,12 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateTheme(themeMode: ThemeMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = themeMode.key
+        }
+    }
+
     suspend fun updateFloatingBubble(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.FLOATING_BUBBLE] = enabled

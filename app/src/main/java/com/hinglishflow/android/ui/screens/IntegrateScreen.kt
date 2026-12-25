@@ -57,6 +57,7 @@ fun IntegrateScreen(
 
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     val accessibilityConnected by HinglishAccessibilityService.isConnected.collectAsState()
+    val accessibilityStatus by HinglishAccessibilityService.lastStatus.collectAsState()
     val bubbleRunning by FloatingBubbleService.isRunning.collectAsState()
 
     // Re-check overlay permission when returning from Android Settings
@@ -201,6 +202,12 @@ fun IntegrateScreen(
                 text = "Lets the floating 'HF' pill read & replace the active message box directly. Strictly opt-in: never logs typing, ignores passwords, and only activates when you tap the pill.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Status: $accessibilityStatus",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(12.dp))
             Button(

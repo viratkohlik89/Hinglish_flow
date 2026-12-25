@@ -81,6 +81,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onThemeSelected(themeMode: com.hinglishflow.android.data.ThemeMode) {
+        viewModelScope.launch {
+            app.settingsRepository.updateTheme(themeMode)
+        }
+    }
+
     fun clearInput() {
         _uiState.update { it.copy(inputText = "", result = null, errorMessage = null, copiedFlag = false) }
     }

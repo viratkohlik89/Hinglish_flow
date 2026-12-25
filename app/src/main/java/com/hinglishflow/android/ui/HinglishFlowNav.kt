@@ -119,6 +119,7 @@ fun HinglishFlowNav(viewModel: MainViewModel) {
                         currentConfig = config,
                         uiState = uiState,
                         onSave = viewModel::saveSettings,
+                        onThemeSelected = viewModel::onThemeSelected,
                         onTestConnection = viewModel::testConnections,
                         onRefreshModels = viewModel::refreshModels
                     )
