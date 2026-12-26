@@ -119,7 +119,12 @@ class TranslationEngine(
         if (attemptGemini) {
             val start = clockMs()
             try {
-                val out = activeGemini.translate(text, systemPrompt, snapshotCfg.apiTimeoutSeconds)
+                val out = activeGemini.translate(
+                    text = text,
+                    systemPrompt = systemPrompt,
+                    timeoutSeconds = snapshotCfg.apiTimeoutSeconds,
+                    temperature = effectiveTone.temperature
+                )
                 val elapsed = (clockMs() - start).coerceAtLeast(0L)
                 return TranslationResult(
                     text = out,
@@ -149,7 +154,12 @@ class TranslationEngine(
         if (attemptGroq) {
             val start = clockMs()
             try {
-                val out = activeGroq.translate(text, systemPrompt, snapshotCfg.apiTimeoutSeconds)
+                val out = activeGroq.translate(
+                    text = text,
+                    systemPrompt = systemPrompt,
+                    timeoutSeconds = snapshotCfg.apiTimeoutSeconds,
+                    temperature = effectiveTone.temperature
+                )
                 val elapsed = (clockMs() - start).coerceAtLeast(0L)
                 return TranslationResult(
                     text = out,

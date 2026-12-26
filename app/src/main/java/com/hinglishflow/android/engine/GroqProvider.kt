@@ -36,7 +36,12 @@ class GroqProvider(
             .build()
     }
 
-    private fun basePayload(systemPrompt: String, userText: String, maxTokens: Int? = null): JSONObject {
+    private fun basePayload(
+        systemPrompt: String,
+        userText: String,
+        temperature: Double = 0.2,
+        maxTokens: Int? = null
+    ): JSONObject {
         val obj = JSONObject()
             .put("model", modelName)
             .put(
@@ -45,7 +50,7 @@ class GroqProvider(
                     .put(JSONObject().put("role", "system").put("content", systemPrompt))
                     .put(JSONObject().put("role", "user").put("content", userText))
             )
-            .put("temperature", if (maxTokens != null) 0.0 else 0.2)
+            .put("temperature", temperature)
 
         if (maxTokens != null) {
             obj.put("max_completion_tokens", maxTokens)
@@ -57,13 +62,18 @@ class GroqProvider(
         return obj
     }
 
-    override suspend fun translate(text: String, systemPrompt: String, timeoutSeconds: Int): String =
+    override suspend fun translate(
+        text: String,
+        systemPrompt: String,
+        timeoutSeconds: Int,
+        temperature: Double
+    ): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) {
                 throw ProviderException(name, ProviderErrorCategory.AUTH_INVALID, "Groq API key not configured")
             }
 
-            val payload = basePayload(systemPrompt, text)
+            val payload = basePayload(systemPrompt, text, temperature = temperature)
             val request = Request.Builder()
                 .url("https://api.groq.com/openai/v1/chat/completions")
                 .addHeader("Authorization", "Bearer $apiKey")
@@ -102,7 +112,7 @@ class GroqProvider(
 
     override suspend fun testConnection(timeoutSeconds: Int): ProviderStatus = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext ProviderStatus(false, "API key not configured")
-        val payload = basePayload("Reply with OK.", "OK", maxTokens = 64)
+        val payload = basePayload("Reply with OK.", "OK", temperature = 0.0, maxTokens = 64)
         val request = Request.Builder()
             .url("https://api.groq.com/openai/v1/chat/completions")
             .addHeader("Authorization", "Bearer $apiKey")

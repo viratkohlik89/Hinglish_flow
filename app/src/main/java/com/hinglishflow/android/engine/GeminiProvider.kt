@@ -37,8 +37,11 @@ class GeminiProvider(
             .build()
     }
 
-    private fun buildGenerationConfig(maxOutputTokens: Int? = null): JSONObject {
-        val gen = JSONObject().put("temperature", 0.2)
+    private fun buildGenerationConfig(
+        temperature: Double = 0.2,
+        maxOutputTokens: Int? = null
+    ): JSONObject {
+        val gen = JSONObject().put("temperature", temperature)
         if (maxOutputTokens != null) {
             gen.put("maxOutputTokens", maxOutputTokens)
         }
@@ -53,7 +56,12 @@ class GeminiProvider(
         return gen
     }
 
-    override suspend fun translate(text: String, systemPrompt: String, timeoutSeconds: Int): String =
+    override suspend fun translate(
+        text: String,
+        systemPrompt: String,
+        timeoutSeconds: Int,
+        temperature: Double
+    ): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) {
                 throw ProviderException(name, ProviderErrorCategory.AUTH_INVALID, "Gemini API key not configured")
@@ -72,7 +80,7 @@ class GeminiProvider(
                             .put("parts", JSONArray().put(JSONObject().put("text", text)))
                     )
                 )
-                .put("generationConfig", buildGenerationConfig())
+                .put("generationConfig", buildGenerationConfig(temperature = temperature))
 
             val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent"
             val request = Request.Builder()
@@ -126,7 +134,7 @@ class GeminiProvider(
                         .put("parts", JSONArray().put(JSONObject().put("text", "OK")))
                 )
             )
-            .put("generationConfig", buildGenerationConfig(maxOutputTokens = 32))
+            .put("generationConfig", buildGenerationConfig(temperature = 0.0, maxOutputTokens = 32))
 
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent"
         val request = Request.Builder()

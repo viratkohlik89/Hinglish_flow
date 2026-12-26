@@ -56,7 +56,12 @@ interface TranslationProvider {
     val isConfigured: Boolean
     val modelName: String
 
-    suspend fun translate(text: String, systemPrompt: String, timeoutSeconds: Int): String
+    suspend fun translate(
+        text: String,
+        systemPrompt: String,
+        timeoutSeconds: Int,
+        temperature: Double = 0.2
+    ): String
     suspend fun testConnection(timeoutSeconds: Int): ProviderStatus
     suspend fun listModels(timeoutSeconds: Int): List<String>
 }

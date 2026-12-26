@@ -28,9 +28,15 @@ class PromptsAndConfigTest {
 
     @Test
     fun tonePromptsIncludeExpectedMode() {
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.CASUAL).contains("Selected Tone Mode: Casual."))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.POLITE).contains("Selected Tone Mode: Polite."))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.PROFESSIONAL).contains("Selected Tone Mode: Professional."))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.CASUAL).contains("Selected Mode: Casual"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.CHILL).contains("Selected Mode: Chill"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.FLIRTY).contains("Selected Mode: Flirty"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.FUNNY).contains("Selected Mode: Funny"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.POLITE).contains("Selected Mode: Polite"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.PROFESSIONAL).contains("Selected Mode: Pro"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.SHORT).contains("Selected Mode: Short"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.FIX).contains("Selected Mode: Fix"))
+        assertEquals(ToneMode.PROFESSIONAL, ToneMode.fromKey("pro"))
     }
 
     @Test

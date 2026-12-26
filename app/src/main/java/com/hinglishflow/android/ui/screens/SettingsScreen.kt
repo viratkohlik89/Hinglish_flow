@@ -57,6 +57,7 @@ import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.ui.TranslateUiState
 import com.hinglishflow.android.ui.components.GlassCard
 import com.hinglishflow.android.ui.components.ProviderBadge
+import com.hinglishflow.android.ui.components.ToneSelector
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -329,17 +330,16 @@ fun SettingsScreen(
             Spacer(Modifier.height(12.dp))
             Text("Default Tone", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(6.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                ToneMode.entries.forEachIndexed { idx, tone ->
-                    SegmentedButton(
-                        selected = defaultTone == tone,
-                        onClick = { defaultTone = tone },
-                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = ToneMode.entries.size)
-                    ) {
-                        Text(tone.label)
-                    }
-                }
-            }
+            ToneSelector(
+                selected = defaultTone,
+                onSelect = { defaultTone = it }
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = defaultTone.shortHint,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Spacer(Modifier.height(12.dp))
             Row(

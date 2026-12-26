@@ -1,13 +1,24 @@
 package com.hinglishflow.android.data
 
-enum class ToneMode(val key: String, val label: String, val shortHint: String) {
-    CASUAL("casual", "Casual", "Natural & friendly chat"),
-    POLITE("polite", "Polite", "Warm & respectful"),
-    PROFESSIONAL("professional", "Professional", "Clear & workplace-ready");
+enum class ToneMode(
+    val key: String,
+    val label: String,
+    val shortHint: String,
+    val temperature: Double
+) {
+    CASUAL("casual", "Casual", "Real friend texting · no stiff commas", 0.35),
+    CHILL("chill", "Chill", "Warm & engaging chat flow", 0.45),
+    FLIRTY("flirty", "Flirty", "Smooth, playful & charming", 0.65),
+    FUNNY("funny", "Funny", "Witty banter that gets laughs", 0.70),
+    POLITE("polite", "Polite", "Warm & respectful", 0.25),
+    PROFESSIONAL("professional", "Pro", "Sharp & workplace-ready", 0.20),
+    SHORT("short", "Short", "Crisp one-liner · zero fluff", 0.25),
+    FIX("fix", "Fix", "Clean broken English & typos", 0.20);
 
     companion object {
         fun fromKey(value: String?, default: ToneMode = CASUAL): ToneMode {
             val normalized = value?.trim()?.lowercase() ?: return default
+            if (normalized == "pro") return PROFESSIONAL
             return entries.firstOrNull { it.key == normalized } ?: default
         }
     }

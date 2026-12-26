@@ -23,7 +23,12 @@ private class FakeProvider(
     val calls = mutableListOf<Pair<String, String>>()
     val outcomes = ArrayDeque<Any>()
 
-    override suspend fun translate(text: String, systemPrompt: String, timeoutSeconds: Int): String {
+    override suspend fun translate(
+        text: String,
+        systemPrompt: String,
+        timeoutSeconds: Int,
+        temperature: Double
+    ): String {
         calls.add(text to systemPrompt)
         if (outcomes.isEmpty()) return "$name:$text"
         val next = outcomes.removeFirst()
@@ -54,7 +59,7 @@ class TranslationEngineTest {
         val result = engine.translate("bhai abhi thoda busy hu baad me baat krte h", ToneMode.CASUAL)
         assertEquals("Gemini", result.provider)
         assertFalse(result.usedFallback)
-        assertTrue(gem.calls[0].second.contains("Selected Tone Mode: Casual."))
+        assertTrue(gem.calls[0].second.contains("Selected Mode: Casual"))
         assertTrue(groq.calls.isEmpty())
     }
 
