@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hinglishflow.android.data.AppConfig
 import com.hinglishflow.android.data.ThemeMode
 import com.hinglishflow.android.ui.TranslateUiState

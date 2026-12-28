@@ -65,8 +65,9 @@ fun HinglishFlowNav(viewModel: MainViewModel) {
     }
     val bannerMsg by bannerFlow.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(bannerMsg) {
-        if (!bannerMsg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(bannerMsg)
+        val msg = bannerMsg
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
             viewModel.clearBanner()
         }
     }
