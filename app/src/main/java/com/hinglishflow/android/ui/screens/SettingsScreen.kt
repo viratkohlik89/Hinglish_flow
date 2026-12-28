@@ -1,6 +1,12 @@
 package com.hinglishflow.android.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,36 +17,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiTethering
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,16 +53,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hinglishflow.android.data.AppConfig
 import com.hinglishflow.android.data.ThemeMode
-import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.ui.TranslateUiState
 import com.hinglishflow.android.ui.components.GlassCard
-import com.hinglishflow.android.ui.components.ProviderBadge
+import com.hinglishflow.android.ui.components.HairlineDivider
+import com.hinglishflow.android.ui.components.PulseDots
+import com.hinglishflow.android.ui.components.SectionLabel
 import com.hinglishflow.android.ui.components.ToneSelector
+import com.hinglishflow.android.ui.components.springClickable
+import com.hinglishflow.android.ui.theme.FlowTheme
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +79,7 @@ fun SettingsScreen(
     onTestConnection: (AppConfig) -> Unit,
     onRefreshModels: (AppConfig) -> Unit
 ) {
+    val tokens = FlowTheme.tokens
     var geminiKey by remember { mutableStateOf(currentConfig.geminiApiKey) }
     var groqKey by remember { mutableStateOf(currentConfig.groqApiKey) }
     var geminiModel by remember { mutableStateOf(currentConfig.geminiModel) }
@@ -90,7 +100,6 @@ fun SettingsScreen(
     LaunchedEffect(currentConfig.themeMode) {
         themeMode = currentConfig.themeMode
     }
-
     LaunchedEffect(currentConfig.geminiApiKey, currentConfig.groqApiKey) {
         if (!keysHydrated && (currentConfig.geminiApiKey.isNotEmpty() || currentConfig.groqApiKey.isNotEmpty())) {
             geminiKey = currentConfig.geminiApiKey
@@ -112,191 +121,273 @@ fun SettingsScreen(
         hapticsEnabled = haptics
     )
 
+    val hasChanges by remember {
+        derivedStateOf {
+            geminiKey.trim() != currentConfig.geminiApiKey ||
+                groqKey.trim() != currentConfig.groqApiKey ||
+                geminiModel.trim() != currentConfig.geminiModel ||
+                groqModel.trim() != currentConfig.groqModel ||
+                defaultTone != currentConfig.defaultTone ||
+                timeoutSec.roundToInt() != currentConfig.apiTimeoutSeconds ||
+                cooldownSec.roundToInt() != currentConfig.geminiCooldownSeconds ||
+                autoCopy != currentConfig.autoCopyResult ||
+                haptics != currentConfig.hapticsEnabled
+        }
+    }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = tokens.accent,
+        unfocusedBorderColor = tokens.border,
+        focusedContainerColor = tokens.surfaceElevated.copy(alpha = 0.55f),
+        unfocusedContainerColor = tokens.surfaceElevated.copy(alpha = 0.35f),
+        focusedLabelColor = tokens.accent,
+        unfocusedLabelColor = tokens.textSecondary,
+        focusedTextColor = tokens.textPrimary,
+        unfocusedTextColor = tokens.textPrimary,
+        cursorColor = tokens.accent
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 20.dp)
+            .padding(top = 14.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = "Settings",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                style = MaterialTheme.typography.displaySmall,
+                color = tokens.textPrimary
             )
             Text(
-                text = "Keys are encrypted on-device with Android Keystore.",
+                text = "Keys stay encrypted locally in Android Keystore.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = tokens.textSecondary
             )
         }
 
-        // AI Providers Card
-        GlassCard {
-            Text("AI Providers & Keys", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = geminiKey,
-                onValueChange = { geminiKey = it },
-                label = { Text("Gemini API Key (Primary)") },
-                placeholder = { Text("AIza…") },
-                singleLine = true,
-                visualTransformation = if (showGemKey) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    IconButton(onClick = { showGemKey = !showGemKey }) {
-                        Icon(
-                            if (showGemKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "Toggle visibility"
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            ExposedDropdownMenuBox(
-                expanded = gemDropdownExpanded,
-                onExpandedChange = { gemDropdownExpanded = it }
-            ) {
+        // Section: AI Engine
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("AI ENGINE")
+            GlassCard(contentPadding = 16.dp) {
                 OutlinedTextField(
-                    value = geminiModel,
-                    onValueChange = { geminiModel = it },
-                    label = { Text("Gemini Model") },
+                    value = geminiKey,
+                    onValueChange = { geminiKey = it },
+                    label = { Text("Gemini API Key") },
+                    placeholder = { Text("AIza…") },
                     singleLine = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = gemDropdownExpanded) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(MenuAnchorType.PrimaryEditable),
+                    colors = fieldColors,
+                    visualTransformation = if (showGemKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showGemKey = !showGemKey }) {
+                            Icon(
+                                if (showGemKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle visibility",
+                                tint = tokens.textSecondary
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 )
-                ExposedDropdownMenu(
-                    expanded = gemDropdownExpanded,
-                    onDismissRequest = { gemDropdownExpanded = false }
-                ) {
-                    uiState.geminiModels.forEach { model ->
-                        DropdownMenuItem(
-                            text = { Text(model) },
-                            onClick = {
-                                geminiModel = model
-                                gemDropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
 
-            Spacer(Modifier.height(14.dp))
-
-            OutlinedTextField(
-                value = groqKey,
-                onValueChange = { groqKey = it },
-                label = { Text("Groq API Key (Fallback)") },
-                placeholder = { Text("gsk_…") },
-                singleLine = true,
-                visualTransformation = if (showGroqKey) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    IconButton(onClick = { showGroqKey = !showGroqKey }) {
-                        Icon(
-                            if (showGroqKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "Toggle visibility"
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            ExposedDropdownMenuBox(
-                expanded = groqDropdownExpanded,
-                onExpandedChange = { groqDropdownExpanded = it }
-            ) {
-                OutlinedTextField(
-                    value = groqModel,
-                    onValueChange = { groqModel = it },
-                    label = { Text("Groq Model") },
-                    singleLine = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = groqDropdownExpanded) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(MenuAnchorType.PrimaryEditable),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                ExposedDropdownMenu(
-                    expanded = groqDropdownExpanded,
-                    onDismissRequest = { groqDropdownExpanded = false }
-                ) {
-                    uiState.groqModels.forEach { model ->
-                        DropdownMenuItem(
-                            text = { Text(model) },
-                            onClick = {
-                                groqModel = model
-                                groqDropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                FilledTonalButton(
-                    onClick = { onTestConnection(draftConfig()) },
-                    enabled = !uiState.isTestingConnection && !uiState.isRefreshingModels,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    if (uiState.isTestingConnection) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.WifiTethering, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text("Test")
-                }
-                FilledTonalButton(
-                    onClick = { onRefreshModels(draftConfig()) },
-                    enabled = !uiState.isTestingConnection && !uiState.isRefreshingModels,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    if (uiState.isRefreshingModels) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text("Models")
-                }
-            }
-
-            if (uiState.testResults.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.fillMaxWidth()
+
+                ExposedDropdownMenuBox(
+                    expanded = gemDropdownExpanded,
+                    onExpandedChange = { gemDropdownExpanded = it }
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = geminiModel,
+                        onValueChange = { geminiModel = it },
+                        label = { Text("Gemini Model") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = gemDropdownExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryEditable),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = gemDropdownExpanded,
+                        onDismissRequest = { gemDropdownExpanded = false }
+                    ) {
+                        uiState.geminiModels.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model) },
+                                onClick = {
+                                    geminiModel = model
+                                    gemDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                HairlineDivider()
+                Spacer(Modifier.height(14.dp))
+
+                OutlinedTextField(
+                    value = groqKey,
+                    onValueChange = { groqKey = it },
+                    label = { Text("Groq Fallback Key") },
+                    placeholder = { Text("gsk_…") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    visualTransformation = if (showGroqKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showGroqKey = !showGroqKey }) {
+                            Icon(
+                                if (showGroqKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle visibility",
+                                tint = tokens.textSecondary
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                ExposedDropdownMenuBox(
+                    expanded = groqDropdownExpanded,
+                    onExpandedChange = { groqDropdownExpanded = it }
+                ) {
+                    OutlinedTextField(
+                        value = groqModel,
+                        onValueChange = { groqModel = it },
+                        label = { Text("Groq Model") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = groqDropdownExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryEditable),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = groqDropdownExpanded,
+                        onDismissRequest = { groqDropdownExpanded = false }
+                    ) {
+                        uiState.groqModels.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model) },
+                                onClick = {
+                                    groqModel = model
+                                    groqDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .springClickable(
+                                enabled = !uiState.isTestingConnection && !uiState.isRefreshingModels,
+                                pressedScale = 0.95f
+                            ) { onTestConnection(draftConfig()) },
+                        shape = RoundedCornerShape(13.dp),
+                        color = tokens.surfaceElevated,
+                        border = BorderStroke(1.dp, tokens.border)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            if (uiState.isTestingConnection) {
+                                PulseDots(color = tokens.accent, dotSize = 5.dp, spacing = 4.dp)
+                            } else {
+                                Icon(
+                                    Icons.Rounded.WifiTethering,
+                                    contentDescription = null,
+                                    tint = tokens.textPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Test Keys", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .springClickable(
+                                enabled = !uiState.isTestingConnection && !uiState.isRefreshingModels,
+                                pressedScale = 0.95f
+                            ) { onRefreshModels(draftConfig()) },
+                        shape = RoundedCornerShape(13.dp),
+                        color = tokens.surfaceElevated,
+                        border = BorderStroke(1.dp, tokens.border)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            if (uiState.isRefreshingModels) {
+                                PulseDots(color = tokens.accent, dotSize = 5.dp, spacing = 4.dp)
+                            } else {
+                                Icon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = tokens.textPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Fetch Models", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = uiState.testResults.isNotEmpty(),
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .background(tokens.surfaceElevated.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         uiState.testResults.forEach { (provider, status) ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                ProviderBadge(
-                                    label = provider,
-                                    isError = !status.ok
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(
+                                            if (status.ok) tokens.accent else tokens.errorAccent,
+                                            CircleShape
+                                        )
+                                )
+                                Text(
+                                    text = provider.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.textPrimary
                                 )
                                 Text(
                                     text = status.message,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (status.ok) tokens.accent else tokens.errorAccent,
+                                    maxLines = 2
                                 )
                             }
                         }
@@ -305,130 +396,214 @@ fun SettingsScreen(
             }
         }
 
-        // Appearance & Behavior Card
-        GlassCard {
-            Text("Appearance & Defaults", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(10.dp))
-
-            Text("Theme", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEachIndexed { idx, mode ->
-                    SegmentedButton(
-                        selected = themeMode == mode,
-                        onClick = {
-                            themeMode = mode
-                            onThemeSelected(mode)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = ThemeMode.entries.size)
-                    ) {
-                        Text(mode.label)
+        // Section: Appearance & Feel
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("APPEARANCE & FEEL")
+            GlassCard(contentPadding = 16.dp) {
+                Text("Theme", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(tokens.surfaceElevated, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        val selected = themeMode == mode
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .springClickable(pressedScale = 0.94f) {
+                                    themeMode = mode
+                                    onThemeSelected(mode)
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) tokens.inkButtonBg else tokens.surfaceElevated
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) tokens.inkButtonFg else tokens.textSecondary
+                                )
+                            }
+                        }
                     }
                 }
+
+                Spacer(Modifier.height(16.dp))
+                Text("Default Vibe", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                Spacer(Modifier.height(8.dp))
+                ToneSelector(selected = defaultTone, onSelect = { defaultTone = it })
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = defaultTone.shortHint,
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, fontWeight = FontWeight.Normal),
+                    color = tokens.textSecondary
+                )
+
+                Spacer(Modifier.height(14.dp))
+                HairlineDivider()
+                Spacer(Modifier.height(12.dp))
+
+                ToggleRow(
+                    title = "Auto-copy output",
+                    subtitle = "Copies rewritten English straight to clipboard",
+                    checked = autoCopy,
+                    onCheckedChange = { autoCopy = it }
+                )
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    title = "Haptic feedback",
+                    subtitle = "Tactile click on mode switch & actions",
+                    checked = haptics,
+                    onCheckedChange = { haptics = it }
+                )
             }
-
-            Spacer(Modifier.height(12.dp))
-            Text("Default Tone", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            ToneSelector(
-                selected = defaultTone,
-                onSelect = { defaultTone = it }
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = defaultTone.shortHint,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Auto-copy translation", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Copies English output to clipboard immediately",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = autoCopy, onCheckedChange = { autoCopy = it })
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Haptic feedback", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Subtle vibration on tone switch & translate",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = haptics, onCheckedChange = { haptics = it })
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "API Timeout: ${timeoutSec.roundToInt()}s (Gemini min 10s)",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Slider(
-                value = timeoutSec,
-                onValueChange = { timeoutSec = it },
-                valueRange = 10f..60f,
-                steps = 9
-            )
-
-            Text(
-                text = "Gemini Cooldown: ${cooldownSec.roundToInt()}s",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Slider(
-                value = cooldownSec,
-                onValueChange = { cooldownSec = it },
-                valueRange = 60f..1800f,
-                steps = 28
-            )
         }
 
-        // Save CTA
-        Button(
-            onClick = { onSave(draftConfig()) },
+        // Section: Limits
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("ENGINE LIMITS")
+            GlassCard(contentPadding = 16.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("API Timeout", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                    Text(
+                        "${timeoutSec.roundToInt()}s (min 10s)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.accent
+                    )
+                }
+                Slider(
+                    value = timeoutSec,
+                    onValueChange = { timeoutSec = it },
+                    valueRange = 10f..60f,
+                    steps = 9,
+                    colors = SliderDefaults.colors(
+                        thumbColor = tokens.accent,
+                        activeTrackColor = tokens.accent
+                    )
+                )
+
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Gemini Cooldown", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                    Text(
+                        "${cooldownSec.roundToInt()}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.accent
+                    )
+                }
+                Slider(
+                    value = cooldownSec,
+                    onValueChange = { cooldownSec = it },
+                    valueRange = 60f..1800f,
+                    steps = 28,
+                    colors = SliderDefaults.colors(
+                        thumbColor = tokens.accent,
+                        activeTrackColor = tokens.accent
+                    )
+                )
+            }
+        }
+
+        // Save Action Button (lights up crisply with emerald when changes exist!)
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp)
+                .height(52.dp)
+                .springClickable(pressedScale = 0.96f) { onSave(draftConfig()) },
+            shape = RoundedCornerShape(16.dp),
+            color = if (hasChanges) tokens.accent else tokens.inkButtonBg
         ) {
-            Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Save Settings", style = MaterialTheme.typography.titleMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = if (hasChanges) tokens.onAccent else tokens.inkButtonFg,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (hasChanges) "Save Changes" else "Settings Saved",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (hasChanges) tokens.onAccent else tokens.inkButtonFg
+                )
+            }
         }
 
-        // Privacy Info Card
-        GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Privacy & Security", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(6.dp))
+        // Compact Privacy Footer
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                Icons.Rounded.Security,
+                contentDescription = null,
+                tint = tokens.textTertiary,
+                modifier = Modifier.size(16.dp)
+            )
             Text(
-                text = "• Text is sent to Gemini or Groq ONLY when you explicitly trigger translation.\n" +
-                    "• No keylogging, no analytics, no chat history stored.\n" +
-                    "• Password fields are always skipped.\n" +
-                    "• API keys are encrypted with Android Keystore AES-256-GCM.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Zero keylogging, zero chat history, password fields skipped. Text leaves your phone only when you explicitly trigger a rewrite.",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = tokens.textTertiary
             )
         }
+    }
+}
 
-        Spacer(Modifier.height(12.dp))
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val tokens = FlowTheme.tokens
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = tokens.textPrimary)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = tokens.textSecondary
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = tokens.onAccent,
+                checkedTrackColor = tokens.accent
+            )
+        )
     }
 }

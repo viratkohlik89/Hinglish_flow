@@ -6,10 +6,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hinglishflow.android.HinglishFlowApp
 import com.hinglishflow.android.data.AppConfig
+import com.hinglishflow.android.data.ThemeMode
 import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.engine.ProviderStatus
 import com.hinglishflow.android.engine.TranslationResult
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class TranslateUiState(
     val inputText: String = "",
     val selectedTone: ToneMode = ToneMode.CASUAL,
@@ -64,14 +67,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun computeProviderLabel(cfg: AppConfig): String {
         if (!cfg.hasAnyApiKey) return "Setup Key"
         return when {
-            app.translationEngine.isGeminiInCooldown() && cfg.groqApiKey.isNotBlank() -> "Groq Fallback"
+            app.translationEngine.isGeminiInCooldown() && cfg.groqApiKey.isNotBlank() -> "Groq"
             cfg.geminiApiKey.isNotBlank() -> "Gemini"
             else -> "Groq"
         }
     }
 
     fun onInputChange(newText: String) {
-        _uiState.update { it.copy(inputText = newText, errorMessage = null, copiedFlag = false) }
+        _uiState.update {
+            if (it.inputText == newText) it else it.copy(inputText = newText, errorMessage = null, copiedFlag = false)
+        }
     }
 
     fun onToneSelected(tone: ToneMode) {
@@ -81,10 +86,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onThemeSelected(themeMode: com.hinglishflow.android.data.ThemeMode) {
+    fun onThemeSelected(themeMode: ThemeMode) {
         viewModelScope.launch {
             app.settingsRepository.updateTheme(themeMode)
         }
+    }
+
+    fun toggleQuickTheme(currentlyDark: Boolean) {
+        onThemeSelected(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
     }
 
     fun clearInput() {
@@ -115,7 +124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(Intent.EXTRA_TEXT, translated)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(sendIntent, "Share translation").apply {
+        context.startActivity(Intent.createChooser(sendIntent, "Share message").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
     }
@@ -125,13 +134,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cfg = config.value
         if (state.isTranslating) return
         if (!cfg.hasAnyApiKey) {
-            _uiState.update {
-                it.copy(errorMessage = "Add a Gemini or Groq API key in Settings first.")
-            }
+            _uiState.update { it.copy(errorMessage = "Add a Gemini or Groq API key in Settings first.") }
             return
         }
         if (state.inputText.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Type or paste Hinglish text to translate.") }
+            _uiState.update { it.copy(errorMessage = "Type or paste something first.") }
             return
         }
 
@@ -155,10 +162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(
-                        isTranslating = false,
-                        errorMessage = e.message ?: "Translation failed."
-                    )
+                    it.copy(isTranslating = false, errorMessage = e.message ?: "Translation failed.")
                 }
             }
         }
@@ -170,7 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     selectedTone = newConfig.defaultTone,
-                    statusBanner = "Settings saved securely",
+                    statusBanner = "Saved securely",
                     activeProviderLabel = computeProviderLabel(newConfig)
                 )
             }
@@ -188,10 +192,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isTestingConnection = false,
                     testResults = results,
                     geminiModels = models["Gemini"]?.takeIf { it.isNotEmpty() }
-                        ?.let { listOf(draft.geminiModel, *it.toTypedArray()).distinct() }
+                        ?.let { (listOf(draft.geminiModel) + it).distinct() }
                         ?: prev.geminiModels,
                     groqModels = models["Groq"]?.takeIf { it.isNotEmpty() }
-                        ?.let { listOf(draft.groqModel, *it.toTypedArray()).distinct() }
+                        ?.let { (listOf(draft.groqModel) + it).distinct() }
                         ?: prev.groqModels
                 )
             }
@@ -214,7 +218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     groqModels = models["Groq"]?.takeIf { it.isNotEmpty() }
                         ?.let { (listOf(draft.groqModel) + it).distinct() }
                         ?: prev.groqModels,
-                    statusBanner = "Loaded $gemCount Gemini & $groqCount Groq models"
+                    statusBanner = "Loaded $gemCount Gemini · $groqCount Groq models"
                 )
             }
         }
@@ -222,7 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFloatingBubbleEnabled(enabled: Boolean): Boolean {
         if (enabled && !Settings.canDrawOverlays(app)) {
-            _uiState.update { it.copy(statusBanner = "Grant 'Display over other apps' permission first") }
+            _uiState.update { it.copy(statusBanner = "Allow 'Display over other apps' first") }
             return false
         }
         viewModelScope.launch {

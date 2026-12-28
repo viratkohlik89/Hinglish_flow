@@ -1,5 +1,6 @@
 package com.hinglishflow.android.service
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -20,6 +21,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -40,9 +42,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * Draggable edge-snapping floating pill overlay.
- * Tap inside any chat app to translate the focused message box in place via Accessibility,
- * or open the Quick Translate overlay if Accessibility isn't enabled.
+ * Refined matte-obsidian floating pill with smooth spring edge-snapping physics
+ * and tactile press scaling.
  */
 class FloatingBubbleService : Service() {
 
@@ -51,7 +52,7 @@ class FloatingBubbleService : Service() {
     private var bubbleRoot: FrameLayout? = null
     private var labelView: TextView? = null
     private var bgDrawable: GradientDrawable? = null
-    private var layoutParams: WindowManager.LayoutParams? = null
+    private var snapAnimator: ValueAnimator? = null
     private var isTranslating = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -83,6 +84,7 @@ class FloatingBubbleService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         _isRunning.value = false
+        snapAnimator?.cancel()
         bubbleRoot?.let {
             try {
                 windowManager.removeView(it)
@@ -96,40 +98,40 @@ class FloatingBubbleService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun attachBubble() {
         val density = resources.displayMetrics.density
-        val pillW = (52 * density).toInt()
-        val pillH = (52 * density).toInt()
+        val sizePx = (48 * density).toInt()
 
         bgDrawable = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(COLOR_IDLE)
-            setStroke((2 * density).toInt(), Color.argb(215, 255, 255, 255))
+            setStroke((1.5f * density).toInt(), Color.argb(190, 52, 211, 153))
         }
 
         val label = TextView(this).apply {
-            text = "HF"
-            setTextColor(Color.WHITE)
+            text = "hf"
+            setTextColor(COLOR_TEXT_IDLE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             paint.isFakeBoldText = true
+            letterSpacing = -0.04f
             gravity = Gravity.CENTER
         }
         labelView = label
 
         val root = FrameLayout(this).apply {
             background = bgDrawable
-            elevation = 10 * density
-            addView(label, FrameLayout.LayoutParams(pillW, pillH, Gravity.CENTER))
+            elevation = 14 * density
+            addView(label, FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER))
         }
 
         val params = WindowManager.LayoutParams(
-            pillW,
-            pillH,
+            sizePx,
+            sizePx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = resources.displayMetrics.widthPixels - pillW - (12 * density).toInt()
-            y = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+            x = resources.displayMetrics.widthPixels - sizePx - (10 * density).toInt()
+            y = (resources.displayMetrics.heightPixels * 0.44f).toInt()
         }
 
         var startX = 0
@@ -141,36 +143,38 @@ class FloatingBubbleService : Service() {
         root.setOnTouchListener { view: View, event: MotionEvent ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    snapAnimator?.cancel()
                     startX = params.x
                     startY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
                     moved = false
+                    view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(80).start()
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > 12 || abs(dy) > 12) moved = true
+                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
                     params.x = startX + dx
                     params.y = startY + dy
-                    windowManager.updateViewLayout(view, params)
+                    safeUpdateLayout(view, params)
                     true
                 }
 
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                    if (!moved && event.action == MotionEvent.ACTION_UP) {
                         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         onBubbleTapped()
                     } else {
-                        // Snap smoothly to nearest horizontal screen edge
                         val screenW = resources.displayMetrics.widthPixels
                         val margin = (8 * density).toInt()
-                        params.x = if (params.x + pillW / 2 < screenW / 2) margin else screenW - pillW - margin
-                        val maxY = resources.displayMetrics.heightPixels - pillH - (72 * density).toInt()
-                        params.y = params.y.coerceIn((40 * density).toInt(), maxY)
-                        windowManager.updateViewLayout(view, params)
+                        val targetX = if (params.x + sizePx / 2 < screenW / 2) margin else screenW - sizePx - margin
+                        val maxY = resources.displayMetrics.heightPixels - sizePx - (80 * density).toInt()
+                        params.y = params.y.coerceIn((44 * density).toInt(), maxY)
+                        animateSnapX(view, params, params.x, targetX)
                     }
                     true
                 }
@@ -181,45 +185,71 @@ class FloatingBubbleService : Service() {
 
         windowManager.addView(root, params)
         bubbleRoot = root
-        layoutParams = params
+    }
+
+    private fun animateSnapX(view: View, params: WindowManager.LayoutParams, fromX: Int, toX: Int) {
+        snapAnimator?.cancel()
+        snapAnimator = ValueAnimator.ofInt(fromX, toX).apply {
+            duration = 210L
+            interpolator = DecelerateInterpolator(2.2f)
+            addUpdateListener { anim ->
+                params.x = anim.animatedValue as Int
+                safeUpdateLayout(view, params)
+            }
+            start()
+        }
+    }
+
+    private fun safeUpdateLayout(view: View, params: WindowManager.LayoutParams) {
+        try {
+            if (view.isAttachedToWindow) {
+                windowManager.updateViewLayout(view, params)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun onBubbleTapped() {
         if (isTranslating) return
         val acc = HinglishAccessibilityService.instance
         if (acc == null) {
-            val openIntent = Intent(this, QuickTranslateActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(openIntent)
+            startActivity(
+                Intent(this, QuickTranslateActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
             return
         }
 
         isTranslating = true
-        setBubbleState("...", COLOR_BUSY)
+        setBubbleState("•••", COLOR_BUSY, COLOR_TEXT_IDLE, COLOR_STROKE_BUSY)
 
         scope.launch {
             val res = acc.translateActiveInputField()
             when (res) {
                 is InPlaceResult.Success -> {
-                    setBubbleState("✓", if (res.usedFallback) COLOR_FALLBACK else COLOR_SUCCESS)
-                    delay(1100)
+                    val accent = if (res.usedFallback) COLOR_FALLBACK else COLOR_SUCCESS
+                    setBubbleState("✓", accent, COLOR_TEXT_DARK, accent)
+                    delay(950)
                 }
 
                 is InPlaceResult.Error -> {
-                    setBubbleState("!", COLOR_ERROR)
+                    setBubbleState("!", COLOR_ERROR, COLOR_TEXT_IDLE, COLOR_ERROR)
                     Toast.makeText(this@FloatingBubbleService, res.message, Toast.LENGTH_SHORT).show()
-                    delay(1400)
+                    delay(1250)
                 }
             }
-            setBubbleState("HF", COLOR_IDLE)
+            setBubbleState("hf", COLOR_IDLE, COLOR_TEXT_IDLE, COLOR_STROKE_IDLE)
             isTranslating = false
         }
     }
 
-    private fun setBubbleState(text: String, color: Int) {
+    private fun setBubbleState(text: String, bgColor: Int, fgColor: Int, strokeColor: Int) {
         labelView?.text = text
-        bgDrawable?.setColor(color)
+        labelView?.setTextColor(fgColor)
+        val density = resources.displayMetrics.density
+        bgDrawable?.setColor(bgColor)
+        bgDrawable?.setStroke((1.5f * density).toInt(), strokeColor)
     }
 
     private fun createNotificationChannel() {
@@ -251,8 +281,8 @@ class FloatingBubbleService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_qs_tile)
-            .setContentTitle("Hinglish Flow pill is active")
-            .setContentText("Tap HF pill in any chat box to translate in place")
+            .setContentTitle("hinglish.flow pill is active")
+            .setContentText("Tap hf pill inside any chat box to rewrite in place")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(openPending)
@@ -265,18 +295,21 @@ class FloatingBubbleService : Service() {
         private const val NOTIFICATION_ID = 2048
         const val ACTION_STOP = "com.hinglishflow.android.action.STOP_BUBBLE"
 
-        private val COLOR_IDLE = Color.parseColor("#0F766E")
-        private val COLOR_BUSY = Color.parseColor("#2563EB")
-        private val COLOR_SUCCESS = Color.parseColor("#059669")
-        private val COLOR_FALLBACK = Color.parseColor("#D97706")
-        private val COLOR_ERROR = Color.parseColor("#DC2626")
+        private val COLOR_IDLE = Color.parseColor("#0F0F13")
+        private val COLOR_BUSY = Color.parseColor("#18181D")
+        private val COLOR_SUCCESS = Color.parseColor("#34D399")
+        private val COLOR_FALLBACK = Color.parseColor("#F59E0B")
+        private val COLOR_ERROR = Color.parseColor("#EF4444")
+        private val COLOR_TEXT_IDLE = Color.parseColor("#FAFAFA")
+        private val COLOR_TEXT_DARK = Color.parseColor("#09090B")
+        private val COLOR_STROKE_IDLE = Color.argb(190, 52, 211, 153)
+        private val COLOR_STROKE_BUSY = Color.argb(220, 250, 250, 250)
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
         fun start(context: Context) {
-            val intent = Intent(context, FloatingBubbleService::class.java)
-            context.startForegroundService(intent)
+            context.startForegroundService(Intent(context, FloatingBubbleService::class.java))
         }
 
         fun stop(context: Context) {
