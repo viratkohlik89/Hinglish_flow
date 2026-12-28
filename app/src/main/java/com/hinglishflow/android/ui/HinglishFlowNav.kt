@@ -98,6 +98,9 @@ fun HinglishFlowNav(viewModel: MainViewModel) {
                     hasAnyApiKey = config.hasAnyApiKey,
                     onInputChange = viewModel::onInputChange,
                     onToneSelected = viewModel::onToneSelected,
+                    onTargetLanguageSelected = viewModel::onTargetLanguageSelected,
+                    onExplainLanguageToggle = viewModel::onExplainLanguageToggle,
+                    onConvertOutputTo = viewModel::convertOutputTo,
                     onToggleTheme = { viewModel.toggleQuickTheme(tokens.isDark) },
                     onPaste = viewModel::pasteFromClipboard,
                     onClear = viewModel::clearInput,
@@ -127,6 +130,7 @@ fun HinglishFlowNav(viewModel: MainViewModel) {
                     uiState = uiState,
                     onSave = viewModel::saveSettings,
                     onThemeSelected = viewModel::onThemeSelected,
+                    onClearCache = viewModel::clearCache,
                     onTestConnection = viewModel::testConnections,
                     onRefreshModels = viewModel::refreshModels
                 )

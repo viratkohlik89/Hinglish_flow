@@ -24,6 +24,43 @@ enum class ToneMode(
     }
 }
 
+enum class TargetLanguage(
+    val key: String,
+    val label: String,
+    val shortCode: String,
+    val promptName: String
+) {
+    ENGLISH("en", "English", "EN", "English"),
+    CHINESE("zh", "中文", "中文", "Simplified Chinese"),
+    HINDI("hi", "हिंदी", "HI", "Hindi (Devanagari)"),
+    JAPANESE("ja", "日本語", "JA", "Japanese"),
+    KOREAN("ko", "한국어", "KO", "Korean"),
+    SPANISH("es", "Español", "ES", "Spanish"),
+    FRENCH("fr", "Français", "FR", "French"),
+    GERMAN("de", "Deutsch", "DE", "German"),
+    ARABIC("ar", "العربية", "AR", "Arabic"),
+    RUSSIAN("ru", "Русский", "RU", "Russian");
+
+    companion object {
+        fun fromKey(value: String?, default: TargetLanguage = ENGLISH): TargetLanguage {
+            val normalized = value?.trim()?.lowercase() ?: return default
+            return entries.firstOrNull { it.key == normalized } ?: default
+        }
+    }
+}
+
+enum class PreferredProvider(val key: String, val label: String) {
+    GEMINI("gemini", "Gemini"),
+    GROQ("groq", "Groq");
+
+    companion object {
+        fun fromKey(value: String?, default: PreferredProvider = GEMINI): PreferredProvider {
+            val normalized = value?.trim()?.lowercase() ?: return default
+            return entries.firstOrNull { it.key == normalized } ?: default
+        }
+    }
+}
+
 enum class ThemeMode(val key: String, val label: String) {
     SYSTEM("system", "System"),
     DARK("dark", "Dark"),
@@ -43,6 +80,9 @@ data class AppConfig(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val groqModel: String = DEFAULT_GROQ_MODEL,
     val defaultTone: ToneMode = ToneMode.CASUAL,
+    val targetLanguage: TargetLanguage = TargetLanguage.ENGLISH,
+    val preferredProvider: PreferredProvider = PreferredProvider.GEMINI,
+    val cacheEnabled: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val geminiCooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
     val apiTimeoutSeconds: Int = DEFAULT_API_TIMEOUT_SECONDS,

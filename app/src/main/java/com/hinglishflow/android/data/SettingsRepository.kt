@@ -24,6 +24,9 @@ class SettingsRepository(private val context: Context) {
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val GROQ_MODEL = stringPreferencesKey("groq_model")
         val DEFAULT_TONE = stringPreferencesKey("default_tone")
+        val TARGET_LANG = stringPreferencesKey("target_lang")
+        val PREFERRED_PROVIDER = stringPreferencesKey("preferred_provider")
+        val CACHE_ENABLED = booleanPreferencesKey("cache_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val GEMINI_COOLDOWN_SEC = intPreferencesKey("gemini_cooldown_sec")
         val API_TIMEOUT_SEC = intPreferencesKey("api_timeout_sec")
@@ -40,6 +43,9 @@ class SettingsRepository(private val context: Context) {
             geminiModel = prefs[Keys.GEMINI_MODEL] ?: AppConfig.DEFAULT_GEMINI_MODEL,
             groqModel = prefs[Keys.GROQ_MODEL] ?: AppConfig.DEFAULT_GROQ_MODEL,
             defaultTone = ToneMode.fromKey(prefs[Keys.DEFAULT_TONE]),
+            targetLanguage = TargetLanguage.fromKey(prefs[Keys.TARGET_LANG]),
+            preferredProvider = PreferredProvider.fromKey(prefs[Keys.PREFERRED_PROVIDER]),
+            cacheEnabled = prefs[Keys.CACHE_ENABLED] ?: true,
             themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
             geminiCooldownSeconds = prefs[Keys.GEMINI_COOLDOWN_SEC] ?: AppConfig.DEFAULT_COOLDOWN_SECONDS,
             apiTimeoutSeconds = prefs[Keys.API_TIMEOUT_SEC] ?: AppConfig.DEFAULT_API_TIMEOUT_SECONDS,
@@ -60,6 +66,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.GEMINI_MODEL] = clean.geminiModel
             prefs[Keys.GROQ_MODEL] = clean.groqModel
             prefs[Keys.DEFAULT_TONE] = clean.defaultTone.key
+            prefs[Keys.TARGET_LANG] = clean.targetLanguage.key
+            prefs[Keys.PREFERRED_PROVIDER] = clean.preferredProvider.key
+            prefs[Keys.CACHE_ENABLED] = clean.cacheEnabled
             prefs[Keys.THEME_MODE] = clean.themeMode.key
             prefs[Keys.GEMINI_COOLDOWN_SEC] = clean.geminiCooldownSeconds
             prefs[Keys.API_TIMEOUT_SEC] = clean.apiTimeoutSeconds
@@ -73,6 +82,18 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateTone(tone: ToneMode) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.DEFAULT_TONE] = tone.key
+        }
+    }
+
+    suspend fun updateTargetLanguage(language: TargetLanguage) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.TARGET_LANG] = language.key
+        }
+    }
+
+    suspend fun updatePreferredProvider(provider: PreferredProvider) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.PREFERRED_PROVIDER] = provider.key
         }
     }
 

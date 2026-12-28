@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hinglishflow.android.data.Prompts
+import com.hinglishflow.android.data.TargetLanguage
 import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.engine.TranslationResult
 import com.hinglishflow.android.service.HinglishAccessibilityService
@@ -65,8 +69,10 @@ import com.hinglishflow.android.ui.theme.HinglishFlowTheme
 import kotlinx.coroutines.launch
 
 /**
- * Sleek translucent floating sheet triggered by:
+ * Translucent floating sheet triggered by:
  * 1. Android text selection popup menu (ACTION_PROCESS_TEXT -> "Translate (HF)")
+ *    - Auto-detects foreign scripts (e.g. Chinese) -> enters Read Mode (English / Hinglish toggle!)
+ *    - Editable Hinglish text -> rewrite + 1-tap "→ 中文" conversion + Replace!
  * 2. Android Share Sheet (ACTION_SEND)
  * 3. Quick Settings shade tile (uses clipboard text)
  */
@@ -94,6 +100,7 @@ class QuickTranslateActivity : ComponentActivity() {
                     app = app,
                     sourceText = incomingText,
                     initialTone = config.defaultTone,
+                    initialTarget = config.targetLanguage,
                     canReplace = canReplaceInPlace,
                     onReplace = { translated ->
                         val resultIntent = Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, translated)
@@ -120,11 +127,20 @@ class QuickTranslateActivity : ComponentActivity() {
     }
 }
 
+private val SHEET_CONVERT_LANGS = listOf(
+    TargetLanguage.CHINESE,
+    TargetLanguage.HINDI,
+    TargetLanguage.JAPANESE,
+    TargetLanguage.KOREAN,
+    TargetLanguage.SPANISH
+)
+
 @Composable
 private fun QuickTranslateSheet(
     app: HinglishFlowApp,
     sourceText: String,
     initialTone: ToneMode,
+    initialTarget: TargetLanguage,
     canReplace: Boolean,
     onReplace: (String) -> Unit,
     onCopy: (String) -> Unit,
@@ -134,13 +150,17 @@ private fun QuickTranslateSheet(
     val tokens = FlowTheme.tokens
     val scope = rememberCoroutineScope()
     val accessibilityOn by HinglishAccessibilityService.isConnected.collectAsStateWithLifecycle()
+    val detectedForeign = remember(sourceText) { Prompts.detectForeignScript(sourceText) }
+
     var selectedTone by remember { mutableStateOf(initialTone) }
+    var explainInHinglish by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TranslationResult?>(null) }
+    var currentLang by remember { mutableStateOf(initialTarget) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
 
-    fun runTranslate(tone: ToneMode) {
+    fun runTranslate(tone: ToneMode = selectedTone, inHinglish: Boolean = explainInHinglish) {
         if (sourceText.isBlank()) {
             errorMsg = if (!accessibilityOn) {
                 "In-Place Replace (Accessibility) is off and clipboard is empty."
@@ -154,7 +174,11 @@ private fun QuickTranslateSheet(
         copied = false
         scope.launch {
             try {
-                result = app.translationEngine.translate(sourceText, tone)
+                result = if (detectedForeign != null && !canReplace) {
+                    app.translationEngine.understandForeign(sourceText, inHinglish)
+                } else {
+                    app.translationEngine.translate(sourceText, tone, currentLang)
+                }
             } catch (e: Exception) {
                 errorMsg = e.message ?: "Translation failed."
             } finally {
@@ -163,9 +187,28 @@ private fun QuickTranslateSheet(
         }
     }
 
-    LaunchedEffect(Unit) {
-        runTranslate(selectedTone)
+    fun convertResultTo(lang: TargetLanguage) {
+        val current = result?.text ?: return
+        isLoading = true
+        errorMsg = null
+        copied = false
+        scope.launch {
+            try {
+                result = app.translationEngine.convertToLanguage(current, lang, selectedTone)
+                currentLang = lang
+            } catch (e: Exception) {
+                errorMsg = e.message ?: "Conversion failed."
+            } finally {
+                isLoading = false
+            }
+        }
     }
+
+    LaunchedEffect(Unit) {
+        runTranslate()
+    }
+
+    val readMode = detectedForeign != null && !canReplace
 
     Box(
         modifier = Modifier
@@ -196,7 +239,7 @@ private fun QuickTranslateSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Drag handle
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -223,7 +266,7 @@ private fun QuickTranslateSheet(
                                 append(".")
                             }
                             withStyle(SpanStyle(color = tokens.textSecondary, fontWeight = FontWeight.Normal)) {
-                                append("flow")
+                                append(if (readMode && detectedForeign != null) "read $detectedForeign" else "flow")
                             }
                         },
                         style = MaterialTheme.typography.titleLarge
@@ -246,7 +289,7 @@ private fun QuickTranslateSheet(
                     }
                 }
 
-                // Source preview quote with accent left bar
+                // Source quote
                 if (sourceText.isNotBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -268,25 +311,52 @@ private fun QuickTranslateSheet(
                     }
                 }
 
-                // Scrollable Mode Rail
-                ToneSelector(
-                    selected = selectedTone,
-                    onSelect = { tone ->
-                        if (tone != selectedTone) {
-                            selectedTone = tone
-                            runTranslate(tone)
+                // Read Mode toggle OR Vibe Mode Rail
+                if (readMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to "English", true to "Simple Hinglish").forEach { (isHinglish, label) ->
+                            val active = explainInHinglish == isHinglish
+                            Surface(
+                                modifier = Modifier.springClickable(pressedScale = 0.93f) {
+                                    if (explainInHinglish != isHinglish) {
+                                        explainInHinglish = isHinglish
+                                        runTranslate(inHinglish = isHinglish)
+                                    }
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (active) tokens.accentContainer else tokens.surfaceElevated,
+                                border = BorderStroke(1.dp, if (active) tokens.accent else tokens.border)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) tokens.accent else tokens.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
-                )
+                } else {
+                    ToneSelector(
+                        selected = selectedTone,
+                        onSelect = { tone ->
+                            if (tone != selectedTone) {
+                                selectedTone = tone
+                                runTranslate(tone = tone)
+                            }
+                        }
+                    )
+                }
 
                 // Output Box
+                val currentRes = result
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     color = tokens.surfaceElevated.copy(alpha = 0.7f),
                     border = BorderStroke(
                         1.dp,
-                        if (result != null) tokens.accent.copy(alpha = 0.35f) else tokens.border
+                        if (currentRes != null) tokens.accent.copy(alpha = 0.35f) else tokens.border
                     )
                 ) {
                     Box(modifier = Modifier.padding(16.dp)) {
@@ -297,7 +367,7 @@ private fun QuickTranslateSheet(
                             ) {
                                 PulseDots(color = tokens.accent)
                                 Text(
-                                    "Rewriting…",
+                                    if (readMode) "Reading…" else "Rewriting…",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = tokens.textSecondary
                                 )
@@ -309,9 +379,9 @@ private fun QuickTranslateSheet(
                                 color = tokens.errorAccent
                             )
 
-                            result != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            currentRes != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = result!!.text,
+                                    text = currentRes.text,
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontSize = 18.sp,
                                         lineHeight = 25.sp,
@@ -319,13 +389,50 @@ private fun QuickTranslateSheet(
                                     ),
                                     color = tokens.textPrimary
                                 )
+                                val tag = when {
+                                    currentRes.fromCache -> "CACHE · 0 TOK"
+                                    currentRes.skipped -> "LOCAL · 0 TOK"
+                                    else -> "${currentRes.provider.uppercase()} · ${currentRes.durationMs}ms"
+                                }
                                 Text(
-                                    text = "${result!!.provider.uppercase()} · ${result!!.durationMs}ms",
+                                    text = tag,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (result!!.usedFallback) tokens.fallbackAccent else tokens.accent
+                                    color = if (currentRes.usedFallback) tokens.fallbackAccent else tokens.accent
                                 )
                             }
                         }
+                    }
+                }
+
+                // 2-step conversion bar (English -> Chinese / etc.) when result is ready
+                if (!readMode && currentRes != null && !isLoading) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("→", style = MaterialTheme.typography.labelLarge, color = tokens.textTertiary)
+                        SHEET_CONVERT_LANGS
+                            .filter { it != currentLang }
+                            .forEach { lang ->
+                                Surface(
+                                    modifier = Modifier.springClickable(pressedScale = 0.93f) {
+                                        convertResultTo(lang)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = tokens.surfaceElevated,
+                                    border = BorderStroke(1.dp, tokens.border)
+                                ) {
+                                    Text(
+                                        text = lang.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+                                        color = tokens.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                     }
                 }
 
@@ -339,10 +446,10 @@ private fun QuickTranslateSheet(
                             .weight(1f)
                             .height(46.dp)
                             .springClickable(
-                                enabled = result != null && !isLoading,
+                                enabled = currentRes != null && !isLoading,
                                 pressedScale = 0.95f
                             ) {
-                                result?.text?.let {
+                                currentRes?.text?.let {
                                     onCopy(it)
                                     copied = true
                                 }
@@ -379,11 +486,11 @@ private fun QuickTranslateSheet(
                             .weight(1f)
                             .height(46.dp)
                             .springClickable(
-                                enabled = !canReplace || (result != null && !isLoading),
+                                enabled = !canReplace || (currentRes != null && !isLoading),
                                 pressedScale = 0.95f
                             ) {
                                 when {
-                                    canReplace -> result?.text?.let(onReplace)
+                                    canReplace -> currentRes?.text?.let(onReplace)
                                     sourceText.isBlank() && !accessibilityOn -> onOpenAccessibility()
                                     else -> onDismiss()
                                 }

@@ -43,7 +43,10 @@ data class TranslationResult(
     val model: String,
     val durationMs: Long,
     val usedFallback: Boolean = false,
-    val fallbackReason: String? = null
+    val fallbackReason: String? = null,
+    val fromCache: Boolean = false,
+    val skipped: Boolean = false,
+    val detectedLanguage: String? = null
 )
 
 data class ProviderStatus(
@@ -60,7 +63,8 @@ interface TranslationProvider {
         text: String,
         systemPrompt: String,
         timeoutSeconds: Int,
-        temperature: Double = 0.2
+        temperature: Double = 0.2,
+        maxOutputTokens: Int? = null
     ): String
     suspend fun testConnection(timeoutSeconds: Int): ProviderStatus
     suspend fun listModels(timeoutSeconds: Int): List<String>

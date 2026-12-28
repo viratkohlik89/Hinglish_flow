@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.hinglishflow.android.HinglishFlowApp
+import com.hinglishflow.android.data.Prompts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,10 +96,11 @@ class HinglishAccessibilityService : AccessibilityService() {
         val originalViewId = targetNode.viewIdResourceName
         val tone = app.currentConfig.value.defaultTone
 
-        _lastStatus.value = "Translating in ${originalPackage.substringAfterLast('.')}…"
+        val targetLang = app.currentConfig.value.targetLanguage
+        _lastStatus.value = "Translating (${targetLang.shortCode}) in ${originalPackage.substringAfterLast('.')}…"
 
         val result = try {
-            app.translationEngine.translate(sourceText, tone)
+            app.translationEngine.translate(sourceText, tone, targetLang)
         } catch (e: Exception) {
             return fail(e.message ?: "Translation failed.")
         }
@@ -185,6 +187,96 @@ class HinglishAccessibilityService : AccessibilityService() {
             ok
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /**
+     * Reads the last visible incoming message inside the active chat app ONLY when
+     * the user explicitly triggers "Read Message" from the pill long-press menu.
+     * Prefers foreign-script messages (Chinese, Japanese, Korean, Arabic, Russian, etc.)
+     * and skips password fields, editable composer boxes, and short UI labels/timestamps.
+     */
+    fun readLastIncomingMessage(): String? {
+        val appRoots = collectApplicationRoots()
+        if (appRoots.isEmpty()) return null
+
+        val editableBottom = run {
+            val editCandidates = mutableListOf<AccessibilityNodeInfo>()
+            for (root in appRoots) {
+                collectEditableNodes(root, editCandidates, depth = 0, maxDepth = 18)
+            }
+            val focused = editCandidates.maxByOrNull { n ->
+                val r = Rect()
+                n.getBoundsInScreen(r)
+                r.top
+            }
+            if (focused != null) {
+                val r = Rect()
+                focused.getBoundsInScreen(r)
+                r.top
+            } else {
+                resources.displayMetrics.heightPixels
+            }
+        }
+
+        val textCandidates = mutableListOf<Pair<String, Int>>() // text to bottomY
+        val skipWords = setOf(
+            "seen", "delivered", "sent", "typing...", "typing…", "online", "active now",
+            "message...", "message…", "message", "type a message", "send", "camera", "reply",
+            "yesterday", "today"
+        )
+        val timeRegex = Regex("^\\d{1,2}:\\d{2}(\\s*[apAP][mM])?$")
+
+        for (root in appRoots) {
+            collectIncomingTextNodes(root, textCandidates, editableBottom, skipWords, timeRegex, 0, 22)
+        }
+        if (textCandidates.isEmpty()) return null
+
+        // Prefer the bottom-most message containing a foreign script (e.g. Chinese!)
+        val foreign = textCandidates
+            .filter { Prompts.detectForeignScript(it.first) != null }
+            .maxByOrNull { it.second }
+        if (foreign != null) return foreign.first
+
+        // Otherwise return the bottom-most chat message above the input box
+        return textCandidates.maxByOrNull { it.second }?.first
+    }
+
+    private fun collectIncomingTextNodes(
+        node: AccessibilityNodeInfo,
+        out: MutableList<Pair<String, Int>>,
+        editableTopY: Int,
+        skipWords: Set<String>,
+        timeRegex: Regex,
+        depth: Int,
+        maxDepth: Int
+    ) {
+        if (depth > maxDepth) return
+        if (node.isPassword) return
+        if (node.packageName?.toString() == packageName) return
+
+        val editable = isEditableInput(node)
+        if (!editable && node.isVisibleToUser) {
+            val raw = getRealNodeText(node).trim()
+            if (raw.length >= 2) {
+                val rect = Rect()
+                node.getBoundsInScreen(rect)
+                val low = raw.lowercase()
+                val looksLikeMessage = rect.bottom in 140..editableTopY &&
+                    raw !in skipWords &&
+                    low !in skipWords &&
+                    !timeRegex.matches(raw) &&
+                    node.className?.toString()?.contains("Button", ignoreCase = true) != true
+                if (looksLikeMessage) {
+                    out.add(raw to rect.bottom)
+                }
+            }
+        }
+
+        val count = node.childCount
+        for (i in 0 until count) {
+            val child = node.getChild(i) ?: continue
+            collectIncomingTextNodes(child, out, editableTopY, skipWords, timeRegex, depth + 1, maxDepth)
         }
     }
 

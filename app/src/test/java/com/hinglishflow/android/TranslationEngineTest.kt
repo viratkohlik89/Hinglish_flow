@@ -27,7 +27,8 @@ private class FakeProvider(
         text: String,
         systemPrompt: String,
         timeoutSeconds: Int,
-        temperature: Double
+        temperature: Double,
+        maxOutputTokens: Int?
     ): String {
         calls.add(text to systemPrompt)
         if (outcomes.isEmpty()) return "$name:$text"

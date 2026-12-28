@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Visibility
@@ -59,10 +60,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hinglishflow.android.data.AppConfig
+import com.hinglishflow.android.data.PreferredProvider
 import com.hinglishflow.android.data.ThemeMode
 import com.hinglishflow.android.ui.TranslateUiState
 import com.hinglishflow.android.ui.components.GlassCard
 import com.hinglishflow.android.ui.components.HairlineDivider
+import com.hinglishflow.android.ui.components.LanguageSelector
 import com.hinglishflow.android.ui.components.PulseDots
 import com.hinglishflow.android.ui.components.SectionLabel
 import com.hinglishflow.android.ui.components.ToneSelector
@@ -77,6 +80,7 @@ fun SettingsScreen(
     uiState: TranslateUiState,
     onSave: (AppConfig) -> Unit,
     onThemeSelected: (ThemeMode) -> Unit,
+    onClearCache: () -> Unit,
     onTestConnection: (AppConfig) -> Unit,
     onRefreshModels: (AppConfig) -> Unit
 ) {
@@ -86,6 +90,9 @@ fun SettingsScreen(
     var geminiModel by remember { mutableStateOf(currentConfig.geminiModel) }
     var groqModel by remember { mutableStateOf(currentConfig.groqModel) }
     var defaultTone by remember { mutableStateOf(currentConfig.defaultTone) }
+    var targetLanguage by remember { mutableStateOf(currentConfig.targetLanguage) }
+    var preferredProvider by remember { mutableStateOf(currentConfig.preferredProvider) }
+    var cacheEnabled by remember { mutableStateOf(currentConfig.cacheEnabled) }
     var themeMode by remember { mutableStateOf(currentConfig.themeMode) }
     var timeoutSec by remember { mutableFloatStateOf(currentConfig.apiTimeoutSeconds.toFloat()) }
     var cooldownSec by remember { mutableFloatStateOf(currentConfig.geminiCooldownSeconds.toFloat()) }
@@ -101,6 +108,9 @@ fun SettingsScreen(
     LaunchedEffect(currentConfig.themeMode) {
         themeMode = currentConfig.themeMode
     }
+    LaunchedEffect(currentConfig.targetLanguage) {
+        targetLanguage = currentConfig.targetLanguage
+    }
     LaunchedEffect(currentConfig.geminiApiKey, currentConfig.groqApiKey) {
         if (!keysHydrated && (currentConfig.geminiApiKey.isNotEmpty() || currentConfig.groqApiKey.isNotEmpty())) {
             geminiKey = currentConfig.geminiApiKey
@@ -115,6 +125,9 @@ fun SettingsScreen(
         geminiModel = geminiModel.trim().ifEmpty { AppConfig.DEFAULT_GEMINI_MODEL },
         groqModel = groqModel.trim().ifEmpty { AppConfig.DEFAULT_GROQ_MODEL },
         defaultTone = defaultTone,
+        targetLanguage = targetLanguage,
+        preferredProvider = preferredProvider,
+        cacheEnabled = cacheEnabled,
         themeMode = themeMode,
         apiTimeoutSeconds = timeoutSec.roundToInt().coerceIn(10, 60),
         geminiCooldownSeconds = cooldownSec.roundToInt().coerceIn(60, 1800),
@@ -129,6 +142,9 @@ fun SettingsScreen(
                 geminiModel.trim() != currentConfig.geminiModel ||
                 groqModel.trim() != currentConfig.groqModel ||
                 defaultTone != currentConfig.defaultTone ||
+                targetLanguage != currentConfig.targetLanguage ||
+                preferredProvider != currentConfig.preferredProvider ||
+                cacheEnabled != currentConfig.cacheEnabled ||
                 timeoutSec.roundToInt() != currentConfig.apiTimeoutSeconds ||
                 cooldownSec.roundToInt() != currentConfig.geminiCooldownSeconds ||
                 autoCopy != currentConfig.autoCopyResult ||
@@ -148,6 +164,8 @@ fun SettingsScreen(
         cursorColor = tokens.accent
     )
 
+    val stats = uiState.usageSnapshot
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -163,16 +181,101 @@ fun SettingsScreen(
                 color = tokens.textPrimary
             )
             Text(
-                text = "Keys stay encrypted locally in Android Keystore.",
+                text = "Compact prompts + local cache keep free API usage minimal.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = tokens.textSecondary
             )
+        }
+
+        // Section: Today's Token Savings
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("TODAY'S SAVINGS")
+            GlassCard(contentPadding = 16.dp, accentBorder = stats.cacheHits + stats.skippedCalls > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    StatCell("API CALLS", "${stats.apiCalls}", Modifier.weight(1f))
+                    StatCell("CACHE HITS", "${stats.cacheHits}", Modifier.weight(1f))
+                    StatCell("SKIPPED", "${stats.skippedCalls}", Modifier.weight(1f))
+                    StatCell("~SAVED", "${stats.estTokensSaved}", Modifier.weight(1f), highlight = true)
+                }
+                Spacer(Modifier.height(10.dp))
+                HairlineDivider()
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Gemini: ${stats.geminiCalls}  ·  Groq: ${stats.groqCalls}  ·  Cache: ${uiState.cacheEntries}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.textSecondary
+                    )
+                    Surface(
+                        modifier = Modifier.springClickable(pressedScale = 0.92f) { onClearCache() },
+                        shape = RoundedCornerShape(10.dp),
+                        color = tokens.surfaceElevated,
+                        border = BorderStroke(1.dp, tokens.border)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Clear cache",
+                                tint = tokens.textSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text("Clear", style = MaterialTheme.typography.labelSmall, color = tokens.textSecondary)
+                        }
+                    }
+                }
+            }
         }
 
         // Section: AI Engine
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("AI ENGINE")
             GlassCard(contentPadding = 16.dp) {
+                Text("Preferred Primary Provider", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(tokens.surfaceElevated, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    PreferredProvider.entries.forEach { p ->
+                        val selected = preferredProvider == p
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .springClickable(pressedScale = 0.94f) { preferredProvider = p },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) tokens.inkButtonBg else tokens.surfaceElevated
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${p.label} First",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) tokens.inkButtonFg else tokens.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = geminiKey,
                     onValueChange = { geminiKey = it },
@@ -399,7 +502,7 @@ fun SettingsScreen(
 
         // Section: Appearance & Feel
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("APPEARANCE & FEEL")
+            SectionLabel("APPEARANCE & DEFAULTS")
             GlassCard(contentPadding = 16.dp) {
                 Text("Theme", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
                 Spacer(Modifier.height(8.dp))
@@ -439,6 +542,11 @@ fun SettingsScreen(
                 }
 
                 Spacer(Modifier.height(16.dp))
+                Text("Default Output Language", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                Spacer(Modifier.height(8.dp))
+                LanguageSelector(selected = targetLanguage, onSelect = { targetLanguage = it })
+
+                Spacer(Modifier.height(16.dp))
                 Text("Default Vibe", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
                 Spacer(Modifier.height(8.dp))
                 ToneSelector(selected = defaultTone, onSelect = { defaultTone = it })
@@ -454,8 +562,15 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
 
                 ToggleRow(
+                    title = "Local phrase cache",
+                    subtitle = "Reuses repeated messages instantly (0 tokens)",
+                    checked = cacheEnabled,
+                    onCheckedChange = { cacheEnabled = it }
+                )
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
                     title = "Auto-copy output",
-                    subtitle = "Copies rewritten English straight to clipboard",
+                    subtitle = "Copies output straight to clipboard",
                     checked = autoCopy,
                     onCheckedChange = { autoCopy = it }
                 )
@@ -520,7 +635,7 @@ fun SettingsScreen(
             }
         }
 
-        // Save Action Button (lights up crisply with emerald when changes exist!)
+        // Save Action Button
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -563,7 +678,7 @@ fun SettingsScreen(
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "Zero keylogging, zero chat history, password fields skipped. Text leaves your phone only when you explicitly trigger a rewrite.",
+                text = "Zero keylogging, zero chat history, password fields skipped. API keys are encrypted locally in Android Keystore.",
                 style = MaterialTheme.typography.labelMedium.copy(
                     letterSpacing = 0.sp,
                     fontWeight = FontWeight.Normal
@@ -571,6 +686,29 @@ fun SettingsScreen(
                 color = tokens.textTertiary
             )
         }
+    }
+}
+
+@Composable
+private fun StatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false
+) {
+    val tokens = FlowTheme.tokens
+    Column(modifier = modifier, horizontalAlignment = Alignment.Start) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = if (highlight) tokens.accent else tokens.textPrimary
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = tokens.textTertiary,
+            maxLines = 1
+        )
     }
 }
 

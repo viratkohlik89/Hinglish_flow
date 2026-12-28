@@ -66,14 +66,16 @@ class GroqProvider(
         text: String,
         systemPrompt: String,
         timeoutSeconds: Int,
-        temperature: Double
+        temperature: Double,
+        maxOutputTokens: Int?
     ): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) {
                 throw ProviderException(name, ProviderErrorCategory.AUTH_INVALID, "Groq API key not configured")
             }
 
-            val payload = basePayload(systemPrompt, text, temperature = temperature)
+            val cap = maxOutputTokens ?: estimateMaxOutputTokens(text, modelName)
+            val payload = basePayload(systemPrompt, text, temperature = temperature, maxTokens = cap)
             val request = Request.Builder()
                 .url("https://api.groq.com/openai/v1/chat/completions")
                 .addHeader("Authorization", "Bearer $apiKey")

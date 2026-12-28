@@ -55,10 +55,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hinglishflow.android.data.TargetLanguage
 import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.ui.TranslateUiState
 import com.hinglishflow.android.ui.components.GlassCard
 import com.hinglishflow.android.ui.components.HairlineDivider
+import com.hinglishflow.android.ui.components.LanguageSelector
 import com.hinglishflow.android.ui.components.ProviderBadge
 import com.hinglishflow.android.ui.components.PulseDots
 import com.hinglishflow.android.ui.components.ToneSelector
@@ -68,8 +70,17 @@ import com.hinglishflow.android.ui.theme.FlowTheme
 private val STARTER_PROMPTS = listOf(
     "ye meko smjh nhi aara ye kya kru m",
     "hlo bhai kese ho",
-    "bhai abhi thoda busy hu baad me baat krte h",
-    "scene kya h aaj?"
+    "你好，最近怎么样？",
+    "bhai abhi thoda busy hu baad me baat krte h"
+)
+
+private val QUICK_CONVERT_LANGS = listOf(
+    TargetLanguage.CHINESE,
+    TargetLanguage.HINDI,
+    TargetLanguage.JAPANESE,
+    TargetLanguage.KOREAN,
+    TargetLanguage.SPANISH,
+    TargetLanguage.ENGLISH
 )
 
 @Composable
@@ -80,6 +91,9 @@ fun TranslateScreen(
     hasAnyApiKey: Boolean,
     onInputChange: (String) -> Unit,
     onToneSelected: (ToneMode) -> Unit,
+    onTargetLanguageSelected: (TargetLanguage) -> Unit,
+    onExplainLanguageToggle: (Boolean) -> Unit,
+    onConvertOutputTo: (TargetLanguage) -> Unit,
     onToggleTheme: () -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
@@ -91,6 +105,7 @@ fun TranslateScreen(
     val tokens = FlowTheme.tokens
     val haptics = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
+    val foreignLang = uiState.detectedForeignLanguage
 
     Column(
         modifier = Modifier
@@ -191,9 +206,9 @@ fun TranslateScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "MESSAGE",
+                    text = if (foreignLang != null) "READ · ${foreignLang.uppercase()}" else "MESSAGE",
                     style = MaterialTheme.typography.labelMedium,
-                    color = tokens.textTertiary
+                    color = if (foreignLang != null) tokens.accent else tokens.textTertiary
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -246,15 +261,14 @@ fun TranslateScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // Zero-overhead BasicTextField (much snappier than OutlinedTextField on every keystroke!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 112.dp, max = 230.dp)
+                    .heightIn(min = 104.dp, max = 220.dp)
             ) {
                 if (uiState.inputText.isEmpty()) {
                     Text(
-                        text = "type messy hinglish like you normally text…",
+                        text = "type messy hinglish or paste chinese / any message…",
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp),
                         color = tokens.textTertiary
                     )
@@ -282,20 +296,35 @@ fun TranslateScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = uiState.selectedTone.shortHint,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = tokens.textSecondary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
+                if (foreignLang != null) {
+                    // Instant English / Hinglish toggle when incoming foreign script is detected
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MiniToggleChip(
+                            label = "English",
+                            selected = !uiState.explainInHinglish,
+                            onClick = { onExplainLanguageToggle(false) }
+                        )
+                        MiniToggleChip(
+                            label = "Hinglish",
+                            selected = uiState.explainInHinglish,
+                            onClick = { onExplainLanguageToggle(true) }
+                        )
+                    }
+                } else {
+                    Text(
+                        text = uiState.selectedTone.shortHint,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = tokens.textSecondary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1
+                    )
+                }
 
                 Spacer(Modifier.width(10.dp))
 
-                // Signature High-Contrast Magnetic Action Pill
                 Surface(
                     modifier = Modifier
                         .height(44.dp)
@@ -326,7 +355,7 @@ fun TranslateScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Rewrite",
+                                        text = if (foreignLang != null) "Read" else "Rewrite",
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                         color = tokens.inkButtonFg
                                     )
@@ -344,22 +373,44 @@ fun TranslateScreen(
             }
         }
 
+        // Output Language Rail (only in outgoing mode)
+        AnimatedVisibility(visible = foreignLang == null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "SEND IN",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.textTertiary,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                LanguageSelector(
+                    selected = uiState.selectedTargetLanguage,
+                    onSelect = { lang ->
+                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTargetLanguageSelected(lang)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         // Floating Mode Rail
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "VIBE",
-                style = MaterialTheme.typography.labelMedium,
-                color = tokens.textTertiary,
-                modifier = Modifier.padding(start = 4.dp)
-            )
-            ToneSelector(
-                selected = uiState.selectedTone,
-                onSelect = { tone ->
-                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToneSelected(tone)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+        AnimatedVisibility(visible = foreignLang == null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "VIBE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.textTertiary,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                ToneSelector(
+                    selected = uiState.selectedTone,
+                    onSelect = { tone ->
+                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToneSelected(tone)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         // Starter Chips (only when empty)
@@ -425,7 +476,7 @@ fun TranslateScreen(
             }
         }
 
-        // Crisp Result Card
+        // Crisp Result Card + 2-Step Convert Bar (English -> Chinese!)
         AnimatedVisibility(
             visible = uiState.result != null,
             enter = fadeIn(tween(200)) + slideInVertically(
@@ -438,6 +489,11 @@ fun TranslateScreen(
         ) {
             val res = uiState.result
             if (res != null) {
+                val badgeText = when {
+                    res.fromCache -> "CACHE · 0 TOK"
+                    res.skipped -> "LOCAL · 0 TOK"
+                    else -> "${res.provider.uppercase()} · ${res.durationMs}ms"
+                }
                 GlassCard(contentPadding = 18.dp, accentBorder = true) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -457,13 +513,13 @@ fun TranslateScreen(
                                     )
                             )
                             Text(
-                                text = "OUTPUT",
+                                text = "OUTPUT · ${uiState.resultLanguage.shortCode}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = tokens.textTertiary
                             )
                         }
                         Text(
-                            text = "${res.provider.uppercase()} · ${res.durationMs}ms",
+                            text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (res.usedFallback) tokens.fallbackAccent else tokens.accent
                         )
@@ -471,17 +527,73 @@ fun TranslateScreen(
 
                     Spacer(Modifier.height(14.dp))
 
-                    Text(
-                        text = res.text,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 19.sp,
-                            lineHeight = 28.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = tokens.textPrimary
-                    )
+                    if (uiState.isConvertingOutput) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PulseDots(color = tokens.accent)
+                            Text(
+                                text = "Converting…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.textSecondary
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = res.text,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 19.sp,
+                                lineHeight = 28.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = tokens.textPrimary
+                        )
+                    }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
+
+                    // 2-step conversion strip: convert English output straight to Chinese / etc.!
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "→",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tokens.textTertiary,
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                        QUICK_CONVERT_LANGS
+                            .filter { it != uiState.resultLanguage }
+                            .forEach { lang ->
+                                Surface(
+                                    modifier = Modifier.springClickable(
+                                        enabled = !uiState.isConvertingOutput,
+                                        pressedScale = 0.93f
+                                    ) {
+                                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onConvertOutputTo(lang)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = tokens.surfaceElevated,
+                                    border = BorderStroke(1.dp, tokens.border)
+                                ) {
+                                    Text(
+                                        text = lang.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+                                        color = tokens.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
                     HairlineDivider()
                     Spacer(Modifier.height(12.dp))
 
@@ -569,5 +681,23 @@ fun TranslateScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniToggleChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val tokens = FlowTheme.tokens
+    Surface(
+        modifier = Modifier.springClickable(pressedScale = 0.92f, onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) tokens.accentContainer else tokens.surfaceElevated,
+        border = BorderStroke(1.dp, if (selected) tokens.accent else tokens.border)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+            color = if (selected) tokens.accent else tokens.textSecondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
