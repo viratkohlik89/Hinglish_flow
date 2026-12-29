@@ -107,7 +107,9 @@ class TranslationEngine(
             systemPrompt = systemPrompt,
             temperature = effectiveTone.temperature,
             cacheKey = cacheKey,
-            detectedLanguage = null
+            detectedLanguage = null,
+            humanizeTone = effectiveTone,
+            humanizeLanguage = effectiveTarget
         )
     }
 
@@ -157,7 +159,9 @@ class TranslationEngine(
         systemPrompt: String,
         temperature: Double,
         cacheKey: String,
-        detectedLanguage: String?
+        detectedLanguage: String?,
+        humanizeTone: ToneMode? = null,
+        humanizeLanguage: TargetLanguage = TargetLanguage.ENGLISH
     ): TranslationResult {
         if (text.isBlank()) {
             throw InputValidationException("Type or paste a message first.")
@@ -236,13 +240,18 @@ class TranslationEngine(
             val start = clockMs()
             try {
                 val maxTokens = estimateMaxOutputTokens(text, provider.modelName)
-                val out = provider.translate(
+                val rawOut = provider.translate(
                     text = text,
                     systemPrompt = systemPrompt,
                     timeoutSeconds = snapshotCfg.apiTimeoutSeconds,
                     temperature = temperature,
                     maxOutputTokens = maxTokens
                 )
+                val out = if (humanizeTone != null) {
+                    humanizeCasualOutput(rawOut, humanizeTone, humanizeLanguage)
+                } else {
+                    rawOut
+                }
                 val elapsed = (clockMs() - start).coerceAtLeast(0L)
                 usageTracker.recordApiCall(providerName)
                 if (snapshotCfg.cacheEnabled) {

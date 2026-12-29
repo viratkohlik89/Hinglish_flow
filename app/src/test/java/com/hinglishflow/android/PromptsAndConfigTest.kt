@@ -7,6 +7,7 @@ import com.hinglishflow.android.data.ToneMode
 import com.hinglishflow.android.engine.ProviderErrorCategory
 import com.hinglishflow.android.engine.classifyHttpError
 import com.hinglishflow.android.engine.cleanModelOutput
+import com.hinglishflow.android.engine.humanizeCasualOutput
 import com.hinglishflow.android.engine.redactSecrets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,16 +32,62 @@ class PromptsAndConfigTest {
     @Test
     fun tonePromptsAreCompactAndIncludeExpectedMode() {
         val casual = Prompts.buildSystemPrompt(ToneMode.CASUAL)
-        assertTrue(casual.contains("Selected Mode: Casual"))
-        assertTrue(casual.length < 700) // Compact prompt saves ~65-70% tokens!
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.CHILL).contains("Selected Mode: Chill"))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.FLIRTY).contains("Selected Mode: Flirty"))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.FUNNY).contains("Selected Mode: Funny"))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.POLITE).contains("Selected Mode: Polite"))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.PROFESSIONAL).contains("Selected Mode: Pro"))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.SHORT).contains("Selected Mode: Short"))
-        assertTrue(Prompts.buildSystemPrompt(ToneMode.FIX).contains("Selected Mode: Fix"))
+        assertTrue(casual.contains("Mode: Casual"))
+        assertTrue(casual.contains("STRICT MEANING LOCK"))
+        assertTrue(casual.length < 950)
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.CHILL).contains("Mode: Chill"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.FLIRTY).contains("Mode: Flirty"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.FUNNY).contains("Mode: Funny"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.POLITE).contains("Mode: Polite"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.PROFESSIONAL).contains("Mode: Pro"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.SHORT).contains("Mode: Short"))
+        assertTrue(Prompts.buildSystemPrompt(ToneMode.FIX).contains("Mode: Fix"))
         assertEquals(ToneMode.PROFESSIONAL, ToneMode.fromKey("pro"))
+    }
+
+    @Test
+    fun humanizeCasualOutputRemovesAiCommasAndTrailingPeriodSafely() {
+        assertEquals(
+            "Hey bro I'm busy right now let's talk later",
+            humanizeCasualOutput("Hey, bro, I'm busy right now, let's talk later.", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "Honestly idk what to do",
+            humanizeCasualOutput("Honestly, idk — what to do;", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "Send me 5,000 tomorrow",
+            humanizeCasualOutput("Send me 5,000 tomorrow.", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "Wait... are you serious?",
+            humanizeCasualOutput("Wait... are you serious?", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "Check https://example.com/a,b.",
+            humanizeCasualOutput("Check https://example.com/a,b.", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "miss u",
+            humanizeCasualOutput("miss u.", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "see u at 5 p.m.",
+            humanizeCasualOutput("see u at 5 p.m.", ToneMode.CASUAL)
+        )
+        assertEquals(
+            "apples oranges",
+            humanizeCasualOutput("apples,oranges", ToneMode.CASUAL)
+        )
+        // Polite, Pro, Fix, and Chinese stay untouched
+        assertEquals(
+            "Hello, could you send that file?",
+            humanizeCasualOutput("Hello, could you send that file?", ToneMode.POLITE)
+        )
+        assertEquals(
+            "你好，最近怎么样。",
+            humanizeCasualOutput("你好，最近怎么样。", ToneMode.CASUAL, TargetLanguage.CHINESE)
+        )
     }
 
     @Test

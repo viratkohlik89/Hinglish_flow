@@ -6,14 +6,14 @@ enum class ToneMode(
     val shortHint: String,
     val temperature: Double
 ) {
-    CASUAL("casual", "Casual", "Real friend texting · no stiff commas", 0.35),
-    CHILL("chill", "Chill", "Warm & engaging chat flow", 0.45),
-    FLIRTY("flirty", "Flirty", "Smooth, playful & charming", 0.65),
-    FUNNY("funny", "Funny", "Witty banter that gets laughs", 0.70),
-    POLITE("polite", "Polite", "Warm & respectful", 0.25),
-    PROFESSIONAL("professional", "Pro", "Sharp & workplace-ready", 0.20),
-    SHORT("short", "Short", "Crisp one-liner · zero fluff", 0.25),
-    FIX("fix", "Fix", "Clean broken English & typos", 0.20);
+    CASUAL("casual", "Casual", "Human chat · exact meaning · no commas", 0.15),
+    CHILL("chill", "Chill", "Warm & relaxed · keeps meaning", 0.25),
+    FLIRTY("flirty", "Flirty", "Smooth & playful · stays on topic", 0.40),
+    FUNNY("funny", "Funny", "Light witty twist · keeps meaning", 0.45),
+    POLITE("polite", "Polite", "Warm & respectful", 0.15),
+    PROFESSIONAL("professional", "Pro", "Sharp & workplace-ready", 0.10),
+    SHORT("short", "Short", "Crisp one-liner · zero fluff", 0.10),
+    FIX("fix", "Fix", "Clean broken English & typos", 0.10);
 
     companion object {
         fun fromKey(value: String?, default: ToneMode = CASUAL): ToneMode {

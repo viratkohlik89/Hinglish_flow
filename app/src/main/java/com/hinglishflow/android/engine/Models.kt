@@ -1,5 +1,7 @@
 package com.hinglishflow.android.engine
 
+import com.hinglishflow.android.data.TargetLanguage
+import com.hinglishflow.android.data.ToneMode
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -98,6 +100,61 @@ fun cleanModelOutput(rawOutput: String?, sourceText: String): String {
         }
     }
     return text
+}
+
+private val URL_PROTECT_REGEX = Regex("https?://\\S+|www\\.\\S+", RegexOption.IGNORE_CASE)
+private val HUMAN_CASUAL_MODES = setOf(
+    ToneMode.CASUAL,
+    ToneMode.CHILL,
+    ToneMode.FLIRTY,
+    ToneMode.FUNNY,
+    ToneMode.SHORT
+)
+
+/**
+ * Deterministic post-processor so Casual/human English chat modes NEVER output
+ * robotic AI commas, semicolons, em-dashes, or stiff trailing periods.
+ * Preserves numbers (5,000), URLs, ellipses (...), ? and !, and leaves Polite/Pro/Fix
+ * and non-English scripts untouched.
+ */
+fun humanizeCasualOutput(
+    text: String,
+    tone: ToneMode,
+    targetLanguage: TargetLanguage = TargetLanguage.ENGLISH
+): String {
+    if (text.isBlank()) return text
+    if (targetLanguage != TargetLanguage.ENGLISH || tone !in HUMAN_CASUAL_MODES) return text
+
+    // Temporarily mask URLs so dots/commas inside links stay untouched
+    val urls = mutableListOf<String>()
+    var working = URL_PROTECT_REGEX.replace(text) { match ->
+        val token = "\u0000URL${urls.size}\u0000"
+        urls.add(match.value)
+        token
+    }
+
+    // Replace AI-style em/en dashes and semicolons with natural spaces
+    working = working.replace(Regex("\\s*[—–;]\\s*"), " ")
+
+    // Remove commas EXCEPT between digits (e.g., 5,000 / 1,200.50); prevent gluing words like "a,b"
+    working = working.replace(Regex("(?<=\\d),(?=\\d)"), "\u0000NUMCOMMA\u0000")
+    working = working.replace(Regex(",\\s*"), " ")
+    working = working.replace("\u0000NUMCOMMA\u0000", ",")
+
+    // Strip a single stiff trailing period on chat lines (keep ..., ?, !, dotted abbrevs like p.m./a.m.)
+    working = working.lines().joinToString("\n") { line ->
+        var cleaned = line.replace(Regex("[ \\t]{2,}"), " ").trim()
+        if (cleaned.endsWith(".") && !cleaned.endsWith("..") && !cleaned.matches(Regex(".*\\.[a-zA-Z]\\.$"))) {
+            cleaned = cleaned.dropLast(1).trimEnd()
+        }
+        cleaned
+    }.trim()
+
+    // Restore masked URLs
+    urls.forEachIndexed { idx, originalUrl ->
+        working = working.replace("\u0000URL$idx\u0000", originalUrl)
+    }
+    return working
 }
 
 fun parseRetryAfterSeconds(headerValue: String?): Long? {

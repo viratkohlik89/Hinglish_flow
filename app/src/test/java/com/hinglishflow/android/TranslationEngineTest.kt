@@ -60,7 +60,7 @@ class TranslationEngineTest {
         val result = engine.translate("bhai abhi thoda busy hu baad me baat krte h", ToneMode.CASUAL)
         assertEquals("Gemini", result.provider)
         assertFalse(result.usedFallback)
-        assertTrue(gem.calls[0].second.contains("Selected Mode: Casual"))
+        assertTrue(gem.calls[0].second.contains("Mode: Casual"))
         assertTrue(groq.calls.isEmpty())
     }
 
